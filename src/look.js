@@ -263,7 +263,8 @@ function _inside(look, x, y) {
  *        `[x, y, w, h]` in logical canvas px, or a function returning either,
  *        sampled each update; absolute input falls back to the canvas when it is
  *        omitted. sens: radians per pixel for delta (default 0.005), or radians per
- *        normalized half-axis for absolute (default π/2); a scalar or [yaw, pitch].
+ *        normalized half-axis for absolute — required there, reported and defaulted
+ *        to π/2 when it is omitted; a scalar or [yaw, pitch].
  *        yawMin / yawMax default ±Infinity; pitchMin / pitchMax default
  *        ∓(π/2 − 0.02) — the clamps sit on the local YXZ angles. roll: false
  *        (default) or 'secondary', a prototype binding, not ruled. damping:
@@ -315,6 +316,11 @@ export function createLook(host, target, opts) {
     } else {
       console.error('[host] look: `frame` is WORLD, a finite 16-float mat4, or a function returning one. Using WORLD.');
     }
+  }
+
+  if (absolute && o.sens == null) {
+    console.error('[host] look: absolute input requires `sens` — radians per normalized half-axis, e.g. ' +
+      '[70 * Math.PI / 180, 40 * Math.PI / 180]; using π/2 per half-axis.');
   }
 
   const sensDefault = absolute ? ABSOLUTE_SENS : DELTA_SENS;

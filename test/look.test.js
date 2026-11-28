@@ -409,6 +409,23 @@ test('look: absolute — an unclaimed hover seats the view linearly; a press cla
   host.dispose();
 });
 
+
+test('look: absolute requires `sens` — omitted, it is reported and π/2 per half-axis is used', () => {
+  const errs = catchErrors();
+  const r = rig({
+    input: 'absolute',
+    rect: { x: 0, y: 0, width: 400, height: 300 },
+    sens: undefined,
+    yawMin: -Infinity, yawMax: Infinity, pitchMin: -Infinity, pitchMax: Infinity,
+  });
+  errs.restore();
+  assert.ok(errs.list.some((m) => m.includes('absolute input requires')), errs.list.join(' | '));
+  r.move(1, 400, 150);                                   // the rect's right edge
+  r.tick();
+  near(r.look.angles[0], -Math.PI / 2);                  // π/2 per normalized half-axis
+  r.host.dispose();
+});
+
 test('look: absolute is exact — a positive damping is reported and refused', () => {
   const errs = catchErrors();
   let r;
