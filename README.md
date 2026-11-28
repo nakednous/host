@@ -2,8 +2,8 @@
 
 DOM transport for `@nakednous/tree` — pointer input with per-pointer capture, the interactive
 handle controller and pointer router, players and a frame loop, helm and track factories, 6-DOF
-device streams (WebHID, Gamepad), image and video sources, a DOM label overlay and the orbit —
-**zero renderer**, pure vanilla DOM.
+device streams (WebHID, Gamepad), image and video sources, a DOM label overlay, the orbit and the
+look — **zero renderer**, pure vanilla DOM.
 
 > **Status: 0.0.x.** The whole surface below is shipped. What a bridge draws (a handle's locus,
 > a track's path, a helm's rig) lives in `webgl.tree` / `p5.tree`; the host only computes, through
@@ -48,7 +48,7 @@ WebGL or WebGPU — it owns a canvas element's input and the frame clock, and ha
       ▼
   webgl.tree · webgpu.tree    ← bridge: the GPU, thinly
       │
-      ├── @nakednous/host     ← this package: pointer, handles, tracks, helms, players, streams, media, labels, orbit
+      ├── @nakednous/host     ← this package: pointer, handles, tracks, helms, players, streams, media, labels, orbit, look
       │        │
       │        └── @nakednous/tree
       │
@@ -70,7 +70,7 @@ dependency first and an options object last, and registers with the context so
 
 | member | what it is |
 |---|---|
-| `createHost(canvas, opts)` | the context: `ndcZMin` (WEBGL default, or WEBGPU), `onFrame(dt, host)` for the host's own loop, `afterFrame(dt, host)` after the pointer flush — the frame's last draw, a pointer handler's included, where a WebGPU bridge submits its command encoder — `onSize(w, h, dpr)` for the bridge's buffer, `raf` / `caf` overrides |
+| `createHost(canvas, opts)` | the context: `ndcZMin` (WEBGL default, or WEBGPU), `onFrame(dt, host)` for the host's own loop, `afterFrame(dt, host)` after the pointer flush — the frame's last draw, a pointer handler's included, where a WebGPU bridge submits its command encoder — `onSize(w, h, dpr)` for the bridge's buffer, `raf` / `caf` overrides, and `damping` — the camera gestures' default lag in seconds (0.2, below) |
 | `host.view` | the view bag — `mat4Proj` · `mat4View` · `mat4PV` · `mat4PVInv` · `mat4Eye`, `vp`, `ndcZMin`, `stale`; `set(P, V)`, `setCamera(cam)`, `resize(w, h)` |
 | `host.pointer` | the pointer source — presses queued per frame, per-pointer entries with a move counter, claims that capture on the canvas, Esc cancel, `flush()` |
 | `host.players` | the registry ticked each frame — `{ tick(dt) → boolean }`, removed on `false` |
@@ -87,6 +87,7 @@ dependency first and an options object last, and registers with the context so
 | `host.model(url, opts)` | a model with its structure — `{ parts: [{ name, node, skin, mesh, targets, color }], nodes: { names, parents, rest }, skins: [{ name, joints, inverseBind }], clips: [{ name, duration, channels }] }` — what a rig, morph targets or animation need. A part's `mesh` is as `host.mesh` returns it, in the part's own space; `targets` are morph deltas; nodes come parents first with a rest pose, and with `skins` and `clips` feed tree's `clipSample` · `poseBlend` · `poseWorld` · `jointPalette` as they are. Same options; `'flat'` flattens each part's morph targets with its mesh. An OBJ file is one white part under one identity node. host's own parsers: no textures, cameras, sparse accessors or compressed geometry |
 | `host.labels` · `host.hasLabels` | the label layer, created on first access — `set(id, text, x, y, z, opts)` at a world anchor, `setScreen(id, text, sx, sy, opts)` in canvas px, `{ frame: true }` for a label that lives one frame, `tick()`; `hasLabels` probes without creating |
 | `host.orbit(cam, opts)` | the fall-through gesture — one pointer orbits, two pan and dolly, the wheel dollies; `damping` in seconds (default 0.2; 0 exact) makes the camera trail the gesture and complete it after release; `update(dt)` reports whether the camera moved; the vertical sense follows the bag's projection (y-up GL, y-flipped p5) |
+| `host.look(target, opts)` | the pointer-driven first-person driver — an orientation and only an orientation: a camera state keeps its eye, gaze distance, lens and clipping planes (`center` and `up` are what move), a mutable 16-float eye matrix receives `E = B·R`, so the look contributes no translation. `input` `'delta'` (radians per pixel, default 0.005) or `'absolute'` (a seat under an unclaimed hover inside `rect`, radians per normalized half-axis, default π/2 — exact, so it refuses a positive `damping`); `frame` `WORLD` (identity) · a mat4 · a function returning one, sampled once per update — `EYE` and `SELF` are not accepted; `yawMin` / `yawMax` / `pitchMin` / `pitchMax` clamp the local YXZ angles (pitch ±(π/2 − 0.02)); `roll` `false` · `'secondary'` (a prototype binding, not ruled); `damping` seconds ≥ 0, default 0. `update(dt)` takes the caller's `dt` and never reads a clock — 0 means no time passed, so nothing coasts while the bookkeeping and the recomposition still run; `sync()` re-seats the angles from the sink's own basis (orthonormalised, with the pole branch) and never levels a roll; `home()` zeroes the angles through the current frame; `rotation` and `angles` are reused read-only views; `active()` is a gesture or its tail |
 | `host.tick(dt)` | external-loop mode: tick the players; the caller flushes the pointer once its consumers ran |
 | `host.register(c)` · `host.unregister(c)` · `host.dispose()` | the lifecycle |
 
@@ -95,7 +96,7 @@ The module-level functions behind the methods are exported too (`createView`, `c
 `poseHelm`, `helmBasis`, `poseTrack`, `cameraTrack`, `TrackHandles`, `createHid`,
 `createGamepad`, `decodeSpaceNavigator`, `loadImage`, `createVideo`, `raster`, `loadMesh`, `loadModel`,
 `decodeRGBE`, `encodeRGBE`, `createLabels`,
-`createOrbit`), so an adapter can compose them on its own context.
+`createOrbit`, `createLook`), so an adapter can compose them on its own context.
 
 ---
 
@@ -109,10 +110,11 @@ one wrote:
 1. **players tick** — a playing track writes its camera state or pose, a helm integrates the
    stream it was fed, a stream polls its device.
 2. **install the camera** — `host.view.setCamera(cam)` (or `set(P, V)` from renderer state):
-   the matrices every pick, solve, label and orbit reads this frame.
+   the matrices every pick, solve, label and orbit reads this frame. A look is a camera writer
+   like a track or a helm, so it runs before this step and the bag sees what it wrote.
 3. **handles and routers update** — presses are picked, drags solved, claims taken.
 4. **the orbit falls through** — `if (!h.update()) orbit.update()`: only unclaimed pointers
-   reach it.
+   reach it. A look claims the presses it takes, so it is driven only while it owns the button.
 5. **draw** — the bridge reads the camera state, the handles' values, the tracks' paths.
 6. **labels tick** — world anchors projected through the current bag, transforms written.
 7. **pointer flush** — the press queue empties, released pointers leave.
@@ -122,6 +124,25 @@ one wrote:
    end — and `host.dispose()` clears it.
 
 `dt` is seconds, clamped to 50 ms so a stalled tab never integrates a leap.
+
+---
+
+## Two camera writers
+
+The orbit and the look both drive a camera state and both take their presses from the same pointer source,
+and there is no arbitration between them beyond the claim each one takes: a figure runs **one enabled writer
+per button** at a time and disables the other. Handing over mid-session, in five steps:
+
+```js
+orbit.enabled = false       // the outgoing writer stops taking presses and drops its drain
+orbit.update(0)             // its own frame, with no time passed
+host.pointer.flush()        // its claim and this frame's press queue end here
+look.sync()                 // the incoming writer seats its angles on the camera it inherits
+look.enabled = true
+```
+
+`createHost`'s `damping` (0.2 s) reaches the orbit because the fall-through's lag is a canvas-wide feel,
+while a look keeps its own 0: its damping is part of its own pump, and an absolute seat must stay exact.
 
 ---
 

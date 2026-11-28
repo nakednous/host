@@ -271,6 +271,19 @@ function _inside(look, x, y) {
  * @returns {object|null} The look: { update(dt), sync(), home(), rotation,
  *          angles, active(), enabled, dispose(), _onApply } — or null when
  *          `target` is neither sink, or no pointer source is reachable.
+ * @remarks A camera-state sink writes orientation only: the eye, the current
+ *          gaze distance, fov | halfHeight, near and far are untouched.
+ * @remarks A matrix sink writes E = B·R, so E's translation column is the
+ *          frame's and the look contributes none of its own.
+ * @remarks Absolute input is exact and rejects a positive `damping` with a
+ *          console error, the seat needing no lag.
+ * @remarks `roll: 'secondary'` is a prototype binding, proposed and not ruled.
+ * @example
+ * const look = host.look(cam, { sens: 0.005, damping: 0.3 })
+ * drag()                                    // a press claims the pointer, the drag turns the view
+ * look.update(dt)                           // the caller's dt, never a clock
+ * up()                                      // the release keeps its tail
+ * while (look.update(dt)) draw()            // drained, then still
  */
 export function createLook(host, target, opts) {
   const o = opts || {};
@@ -349,7 +362,6 @@ export function createLook(host, target, opts) {
     _roll: roll,
     _damping: damping,
     _enabled: o.enabled !== false,
-    _onApply: null,                    // lib-space seam: a bridge mirrors the write
 
     // The truth: three integrated local scalars, and the pump's lanes.
     _psi: 0, _theta: 0, _rho: 0,
@@ -388,6 +400,11 @@ export function createLook(host, target, opts) {
      * @returns {boolean} Whether the pose moved — by the gesture, by the drain,
      *          or by the frame itself, the sink being recomposed under a moved
      *          parent.
+     * @remarks `dt` never reads a clock, and 0 means no time passed: nothing
+     *          coasts, while the cleanup, the bookkeeping and the recomposition
+     *          still happen.
+     * @remarks The frame is sampled once per update, after the bookkeeping, and
+     *          the sink is recomposed even with no input at all.
      */
     update(dt) {
       if (typeof dt !== 'number' || !Number.isFinite(dt) || dt < 0) {
@@ -516,6 +533,8 @@ export function createLook(host, target, opts) {
      * rates, and does not level an existing roll. A degenerate or non-finite
      * target basis is reported once and leaves the angular state unchanged.
      * @returns {object} this
+     * @remarks Clears pending input, pointer baselines and coast rates, and
+     *          does not level an existing roll.
      */
     sync() {
       if (!_sampleTarget(look, _M) || !_orthonormalise(_M, _L)) {
@@ -557,6 +576,15 @@ export function createLook(host, target, opts) {
       if (host && typeof host.unregister === 'function') host.unregister(look);
       return look;
     },
+
+    /**
+     * Lib-space seam: called with the sink after every write, so a bridge can
+     * mirror the state into its own camera — the camera helm and track's
+     * convention. Null until a caller sets it.
+     * @type {?function(object):void}
+     * @remarks Fired after every write, the recomposition being unconditional.
+     */
+    _onApply: null,
 
     /**
      * The local rotation Y(ψ)X(θ)Z(ρ) — a reused [x, y, z, w] view,

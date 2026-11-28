@@ -113,9 +113,8 @@ export function createOrbit(host, cam, opts) {
     if (p.cancel) cancel();                 // the browser took the gesture: the tail goes with it
   };
 
-  // Both wheel and menu are no-ops while disabled. A notch arriving then is
-  // dropped where it is made, not queued for the way back in — a controller
-  // that stops ticking must not leave one to fire on re-enable.
+  // No-op while disabled: no default suppressed, no notch queued for the way
+  // back in, both accumulators dropped where the notch arrives.
   const onWheel = (e) => {
     if (!orbit.enabled) { wheelAcc = 0; panAcc = 0; return; }
     if (typeof e.preventDefault === 'function') e.preventDefault();
@@ -125,6 +124,7 @@ export function createOrbit(host, cam, opts) {
     if (e.shiftKey || dx !== 0) { panAcc += dx !== 0 ? dx : dy; return; }
     wheelAcc += dy;
   };
+  // No-op while disabled; otherwise a bound pan keeps the menu off the canvas.
   const onContextMenu = (e) => {
     if (orbit.enabled && panBound() && typeof e.preventDefault === 'function') e.preventDefault();
   };
