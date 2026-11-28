@@ -259,10 +259,11 @@ function _inside(look, x, y) {
  *        one, sampled once per update — EYE and SELF are not accepted.
  *        input: 'delta' (default) turns by pointer motion; 'absolute' seats the
  *        view under an unclaimed hover inside `rect`. pointer: the pointer
- *        source, default `host.pointer`. rect: required by absolute input,
- *        logical canvas px, or a function sampled each update. sens: radians
- *        per pixel for delta (default 0.005) or radians per normalized
- *        half-axis for absolute (default π/2), a scalar or [yaw, pitch].
+ *        source, default `host.pointer`. rect: `{ x, y, width, height }` or
+ *        `[x, y, w, h]` in logical canvas px, or a function returning either,
+ *        sampled each update; absolute input falls back to the canvas when it is
+ *        omitted. sens: radians per pixel for delta (default 0.005), or radians per
+ *        normalized half-axis for absolute (default π/2); a scalar or [yaw, pitch].
  *        yawMin / yawMax default ±Infinity; pitchMin / pitchMax default
  *        ∓(π/2 − 0.02) — the clamps sit on the local YXZ angles. roll: false
  *        (default) or 'secondary', a prototype binding, not ruled. damping:
