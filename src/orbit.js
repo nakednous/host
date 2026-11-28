@@ -111,8 +111,12 @@ export function createOrbit(host, cam, opts) {
     if (p.cancel) cancel();                 // the browser took the gesture: the tail goes with it
   };
 
+  // Both wheel and menu are no-ops while disabled. A notch arriving then is
+  // dropped where it is made, not queued for the way back in — a controller
+  // that stops ticking must not leave one to fire on re-enable.
   const onWheel = (e) => {
-    if (orbit.enabled && typeof e.preventDefault === 'function') e.preventDefault();
+    if (!orbit.enabled) { wheelAcc = 0; panAcc = 0; return; }
+    if (typeof e.preventDefault === 'function') e.preventDefault();
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? (host.height || 1) : 1;
     const dy = (e.deltaY || 0) * unit, dx = (e.deltaX || 0) * unit;
     if (e.ctrlKey) { wheelAcc += dy; return; }                     // a trackpad pinch: the dolly, never the pan
@@ -120,7 +124,7 @@ export function createOrbit(host, cam, opts) {
     wheelAcc += dy;
   };
   const onContextMenu = (e) => {
-    if (panBound() && typeof e.preventDefault === 'function') e.preventDefault();
+    if (orbit.enabled && panBound() && typeof e.preventDefault === 'function') e.preventDefault();
   };
   // A pan must not start a text selection; canceling pointerdown is what stops
   // the compatibility mouse events, and it leaves every other listener intact.

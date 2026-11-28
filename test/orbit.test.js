@@ -346,6 +346,59 @@ test('orbit: contextmenu follows a bound pan; ctrl+wheel dollies, Shift and hori
   assert.equal(canvas.listenerCount('contextmenu'), 0);
 });
 
+test('orbit: a disabled wheel neither prevents nor accumulates — re-enabling with no update moves nothing', () => {
+  const { canvas, cam, orbit, frame, host } = rig();
+  let prevented = 0;
+  const notch = (more) => Object.assign({ deltaMode: 0, preventDefault: () => prevented++ }, more);
+  orbit.enabled = false;
+  canvas.dispatch('wheel', notch({ deltaY: 300 }));
+  assert.equal(prevented, 0);                             // no default suppressed while disabled
+  canvas.dispatch('wheel', notch({ deltaY: 50, shiftKey: true }));
+  assert.equal(prevented, 0);
+  assert.equal(canvas.listenerCount('wheel'), 1);         // still listening, just inert
+  orbit.enabled = true;                                   // re-enabled with no update in between
+  assert.equal(frame(DT), false);
+  near3(cam.eye, [0, 0, 10]);                             // neither the dolly nor the pan lane queued anything
+  near3(cam.center, [0, 0, 0]);
+  host.dispose();
+});
+
+test('orbit: a disabled orbit leaves the context menu alone; re-enabling suppresses it again', () => {
+  const { canvas, orbit, host } = rig();
+  let prevented = 0;
+  const menu = () => ({ preventDefault: () => prevented++ });
+  orbit.enabled = false;
+  canvas.dispatch('contextmenu', menu());
+  assert.equal(prevented, 0);                             // a disabled orbit never eats the menu
+  orbit.enabled = true;
+  canvas.dispatch('contextmenu', menu());
+  assert.equal(prevented, 1);                             // a pan is bound again
+  host.dispose();
+  assert.equal(canvas.listenerCount('contextmenu'), 0);
+});
+
+test('orbit: an `enabled = false` followed by update(0) drops a queued notch and a draining coast', () => {
+  const r = rig();
+  r.canvas.dispatch('wheel', { deltaY: 300, deltaMode: 0 });
+  r.orbit.enabled = false;
+  r.frame(0);                                             // no time passed; the disable path still cleans up
+  r.orbit.enabled = true;
+  assert.equal(r.frame(DT), false);                       // nothing left to apply
+  near3(r.cam.eye, [0, 0, 10]);
+  r.host.dispose();
+
+  const p = rig({ rotate: 0.01, damping: 0.5 });
+  p.down(1, 100, 100); p.frame(DT);
+  p.move(1, 200, 100); p.frame(DT);                       // a rate is draining
+  p.up(1); p.frame(DT);
+  assert.equal(p.frame(DT), true);                        // its tail is still travelling
+  p.orbit.enabled = false;
+  p.frame(0);
+  p.orbit.enabled = true;
+  assert.equal(p.frame(DT), false);
+  p.host.dispose();
+});
+
 test('orbit: home drops a queued notch; disabled stops preventing the wheel', () => {
   const { canvas, cam, orbit, frame, host } = rig();
   canvas.dispatch('wheel', { deltaY: 100, deltaMode: 0 });
