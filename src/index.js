@@ -51,6 +51,7 @@ import { createHid, createGamepad } from './stream.js';
 import { loadImage, createVideo, raster, loadMesh, loadModel } from './media.js';
 import { createLabels } from './labels.js';
 import { createOrbit } from './orbit.js';
+import { createLook } from './look.js';
 
 export { createView } from './view.js';
 export { observeCanvas, measureCanvas } from './canvas.js';
@@ -65,6 +66,7 @@ export { loadImage, createVideo, raster, loadMesh, loadModel } from './media.js'
 export { decodeRGBE, encodeRGBE } from './hdr.js';
 export { createLabels } from './labels.js';
 export { createOrbit } from './orbit.js';
+export { createLook } from './look.js';
 
 const _now = () => (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
 // The clock's own reading: epoch milliseconds, so a host can be told where its
@@ -78,7 +80,7 @@ const _epoch = () => (typeof performance !== 'undefined' && performance.timeOrig
  * @param {{ ndcZMin?:number, onFrame?:function(number, object):void,
  *           afterFrame?:function(number, object):void, raf?:function,
  *           caf?:function, onSize?:function(number, number, number):void,
- *           origin?:number }} [opts]
+ *           origin?:number, damping?:number }} [opts]
  *        ndcZMin: the GPU API's NDC-z convention, WEBGL (default) or WEBGPU —
  *        written once, never detected. onFrame: the host's own loop; absent,
  *        external-tick mode. afterFrame: called after the pointer source
@@ -90,11 +92,15 @@ const _epoch = () => (typeof performance !== 'undefined' && performance.timeOrig
  *        drawing buffer. origin: the epoch-ms instant `clock()` counts from,
  *        default the host's creation — pass a page's `performance.timeOrigin`
  *        and the figures a page embeds share one start.
+ *        damping: seconds, the lag a camera gesture drains through — the
+ *        host's own default, 0.2, which the orbit inherits and the look does
+ *        not, because a look's damping is its own seam.
  * @returns {object} The host.
  */
 export function createHost(canvas, opts) {
   const o = opts || {};
   const origin = (typeof o.origin === 'number' && Number.isFinite(o.origin)) ? o.origin : _epoch();
+  const damping = (typeof o.damping === 'number' && Number.isFinite(o.damping) && o.damping >= 0) ? o.damping : 0.2;
   const constructs = new Set();
   let loop = null, observer = null, labels = null;
   let afterFrame = typeof o.afterFrame === 'function' ? o.afterFrame : null;
@@ -102,6 +108,8 @@ export function createHost(canvas, opts) {
     canvas,
     width: 0, height: 0, dpr: 1,
     dt: 0,
+    /** The camera gestures' default damping, seconds; the orbit inherits it, the look does not. */
+    damping,
     view: null, pointer: null, players: null,
 
     /** Seconds since the host was created — or since the `origin` it was given. */
@@ -171,6 +179,8 @@ export function createHost(canvas, opts) {
     get hasLabels() { return labels !== null; },
     /** The fall-through camera gesture on unclaimed pointers — see host/orbit. */
     orbit(cam, opts) { return createOrbit(host, cam, opts); },
+    /** The pointer-driven first-person driver — orientation only — see host/look. */
+    look(target, opts) { return createLook(host, target, opts); },
 
     /** Register a construct with dispose() so host.dispose() releases it. */
     register(c) { if (c) constructs.add(c); return c; },

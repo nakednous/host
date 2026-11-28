@@ -292,3 +292,30 @@ test('host: dispose clears afterFrame, so a frame that disposes the host does no
   assert.equal(cancelled.length, 1);
   assert.equal(queue.length, 0);
 });
+
+test('host: damping defaults to 0.2 and its option is honoured; the look keeps its own 0', () => {
+  const plain = createHost(createCanvas());
+  assert.equal(plain.damping, 0.2);
+  plain.dispose();
+  const canvas = createCanvas({ rect: { left: 0, top: 0, width: 400, height: 300 } });
+  canvas.style = {};
+  const host = createHost(canvas, { damping: 0.6 });
+  assert.equal(host.damping, 0.6);
+  const cam = createCamera({ eye: [0, 0, 10] });
+  assert.equal(host.orbit(cam).damping, 0.6);
+  assert.equal(host.look(cam)._damping, 0);               // a look's damping is its own seam, not the host's
+  assert.equal(host.look(cam, { damping: 0.25 })._damping, 0.25);
+  // and the look is exact: its drag lands whole in one frame, with no tail
+  const look = host.look(cam, { sens: 0.01 });
+  const tick = (dt) => { const m = look.update(dt); host.pointer.flush(); return m; };
+  canvas.dispatch('pointerdown', { pointerId: 1, clientX: 200, clientY: 150 });
+  tick(0);
+  canvas.dispatch('pointermove', { pointerId: 1, clientX: 300, clientY: 150 });
+  assert.equal(tick(1 / 60), true);
+  near(look.angles[0], -1, 1e-12);                        // exact in one frame
+  assert.equal(look.active(), true);                      // the gesture it holds
+  canvas.dispatch('pointerup', { pointerId: 1, clientX: 300, clientY: 150 });
+  assert.equal(tick(1 / 60), false);
+  assert.equal(look.active(), false);                     // and no tail behind it
+  host.dispose();
+});

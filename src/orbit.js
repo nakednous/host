@@ -40,7 +40,8 @@
  * constant through tree's coast, so it follows the finger about `damping`
  * behind and, after a release, travels the rest of what the finger did and no
  * more, a flick easing out. A fresh touch drops what is still draining, so do
- * home() and enabled = false. The default is 0.2 s; 0 makes the orbit exact.
+ * home() and enabled = false. The default is the host's `damping`, 0.2 s;
+ * 0 makes the orbit exact.
  *
  * Canvas y runs down; which world direction that is depends on the
  * projection installed in the view bag: a y-up projection (GL's, tree's
@@ -69,10 +70,11 @@ const DT_MAX = 0.1;      // seconds, the measured frame's clamp
  *        rotate: radians per pixel (default 0.005). pan / zoom / wheel:
  *        scalars on the two-pointer pan, the pinch and the wheel dolly
  *        (default 1). damping: the lag's time constant in seconds (default
- *        0.2; 0 exact). minDistance / maxDistance: gaze-distance clamps.
- *        panButton: the secondary button that pans (default 2; null unbound).
- *        panKey: the modifier that pans with the primary button (default
- *        'Shift'; null unbound). `pan` 0 disables every pan feeder.
+ *        the host's `damping`, 0.2; 0 exact). minDistance / maxDistance:
+ *        gaze-distance clamps. panButton: the secondary button that pans
+ *        (default 2; null unbound). panKey: the modifier that pans with the
+ *        primary button (default 'Shift'; null unbound). `pan` 0 disables
+ *        every pan feeder.
  * @returns {object} The orbit: { cam, enabled, rotate, pan, zoom, wheel, damping,
  *          minDistance, maxDistance, panButton, panKey, update(dt), home(), dispose() }.
  */
@@ -167,8 +169,8 @@ export function createOrbit(host, cam, opts) {
     zoom: o.zoom ?? 1,
     /** Scalar on the wheel dolly. */
     wheel: o.wheel ?? 1,
-    /** The lag's time constant, seconds; 0 makes the orbit exact. */
-    damping: o.damping ?? 0.2,
+    /** The lag's time constant, seconds; 0 makes the orbit exact. Defaults to the host's. */
+    damping: o.damping ?? (typeof host.damping === 'number' ? host.damping : 0.2),
     /** Gaze-distance clamps for every dolly. */
     minDistance: o.minDistance ?? 0,
     maxDistance: o.maxDistance ?? Infinity,

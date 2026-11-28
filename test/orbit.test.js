@@ -159,6 +159,18 @@ test('orbit: damping defaults to 0.2 s', () => {
   host.dispose();
 });
 
+test('orbit: the damping is the host\'s unless the orbit\'s own option overrides it', () => {
+  const canvas = createCanvas({ rect: { left: 0, top: 0, width: 400, height: 300 } });
+  canvas.style = {};
+  const cam = createCamera({ eye: [0, 0, 10] });
+  const host = createHost(canvas, { damping: 0.35 });
+  assert.equal(host.damping, 0.35);
+  assert.equal(host.orbit(cam).damping, 0.35);            // inherited
+  assert.equal(host.orbit(cam, { damping: 0.7 }).damping, 0.7);   // overridden
+  assert.equal(host.orbit(cam, { damping: 0 }).damping, 0);       // 0 is a value, not an absence
+  host.dispose();
+});
+
 test('orbit: damping trails the drag by its time constant and completes it after release, no more', () => {
   const { cam, down, move, up, frame, host } = rig({ rotate: 0.01, damping: 0.5 });
   const tau = 0.5;
